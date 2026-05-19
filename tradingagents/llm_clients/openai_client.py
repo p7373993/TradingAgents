@@ -5,6 +5,10 @@ from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
 from .base_client import BaseLLMClient, normalize_content
+from .openai_codex_oauth import (
+    OPENAI_CODEX_RESPONSES_BASE_URL,
+    get_openai_codex_access_token,
+)
 from .validators import validate_model
 
 
@@ -103,6 +107,71 @@ class DeepSeekChatOpenAI(NormalizedChatOpenAI):
             )
         return super().with_structured_output(schema, method=method, **kwargs)
 
+
+class OpenAICodexChatOpenAI(NormalizedChatOpenAI):
+    """ChatOpenAI adapter for the ChatGPT/Codex OAuth Responses endpoint."""
+
+    _DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
+    _UNSUPPORTED_CODEX_PARAMS = (
+        "max_output_tokens",
+        "metadata",
+        "prompt_cache_retention",
+        "service_tier",
+        "temperature",
+    )
+
+    def _get_request_payload(self, input_, *, stop=None, **kwargs):
+        payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+        instructions = []
+        filtered_input = []
+
+        for item in payload.get("input", []):
+            if isinstance(item, dict) and item.get("role") in {"system", "developer"}:
+                text = _responses_message_text(item.get("content"))
+                if text:
+                    instructions.append(text)
+                continue
+            filtered_input.append(item)
+
+        if instructions:
+            existing = payload.get("instructions")
+            payload["instructions"] = "\n\n".join(
+                part for part in [existing, *instructions] if isinstance(part, str) and part
+            )
+            payload["input"] = filtered_input or [
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [{"type": "input_text", "text": "Continue."}],
+                }
+            ]
+
+        for key in self._UNSUPPORTED_CODEX_PARAMS:
+            payload.pop(key, None)
+
+        if not _responses_message_text(payload.get("instructions")):
+            payload["instructions"] = self._DEFAULT_INSTRUCTIONS
+        payload["store"] = False
+        return payload
+
+
+def _responses_message_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if not isinstance(content, list):
+        return ""
+
+    parts = []
+    for block in content:
+        if isinstance(block, str):
+            parts.append(block)
+        elif isinstance(block, dict):
+            text = block.get("text") or block.get("input_text")
+            if isinstance(text, str):
+                parts.append(text)
+    return "\n".join(part.strip() for part in parts if part.strip())
+
+
 # Kwargs forwarded from user config to ChatOpenAI
 _PASSTHROUGH_KWARGS = (
     "timeout", "max_retries", "reasoning_effort",
@@ -156,6 +225,10 @@ class OpenAIClient(BaseLLMClient):
                     llm_kwargs["api_key"] = api_key
             else:
                 llm_kwargs["api_key"] = "ollama"
+        elif self.provider == "openai-codex":
+            llm_kwargs["base_url"] = self.base_url or OPENAI_CODEX_RESPONSES_BASE_URL
+            llm_kwargs["api_key"] = get_openai_codex_access_token()
+            llm_kwargs["streaming"] = True
         elif self.base_url:
             llm_kwargs["base_url"] = self.base_url
 
@@ -166,12 +239,17 @@ class OpenAIClient(BaseLLMClient):
 
         # Native OpenAI: use Responses API for consistent behavior across
         # all model families. Third-party providers use Chat Completions.
-        if self.provider == "openai":
+        if self.provider in {"openai", "openai-codex"}:
             llm_kwargs["use_responses_api"] = True
 
         # DeepSeek's thinking-mode quirks live in their own subclass so the
         # base NormalizedChatOpenAI stays free of provider-specific branches.
-        chat_cls = DeepSeekChatOpenAI if self.provider == "deepseek" else NormalizedChatOpenAI
+        if self.provider == "deepseek":
+            chat_cls = DeepSeekChatOpenAI
+        elif self.provider == "openai-codex":
+            chat_cls = OpenAICodexChatOpenAI
+        else:
+            chat_cls = NormalizedChatOpenAI
         return chat_cls(**llm_kwargs)
 
     def validate_model(self) -> bool:

@@ -53,3 +53,11 @@ class ModelValidationTests(unittest.TestCase):
                     client.get_llm()
 
                 self.assertEqual(caught, [])
+
+    def test_gpt_55_is_available_for_openai_and_codex_oauth(self):
+        known_models = get_known_models()
+
+        self.assertIn("gpt-5.5", known_models["openai"])
+        self.assertIn("gpt-5.5", known_models["openai-codex"])
+        self.assertTrue(validate_model("openai", "gpt-5.5"))
+        self.assertTrue(validate_model("openai-codex", "gpt-5.5"))

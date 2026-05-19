@@ -11,16 +11,31 @@ ProviderModeOptions = Dict[str, Dict[str, List[ModelOption]]]
 MODEL_OPTIONS: ProviderModeOptions = {
     "openai": {
         "quick": [
+            ("GPT-5.5 - Latest frontier model", "gpt-5.5"),
             ("GPT-5.4 Mini - Fast, strong coding and tool use", "gpt-5.4-mini"),
             ("GPT-5.4 Nano - Cheapest, high-volume tasks", "gpt-5.4-nano"),
             ("GPT-5.4 - Latest frontier, 1M context", "gpt-5.4"),
             ("GPT-4.1 - Smartest non-reasoning model", "gpt-4.1"),
         ],
         "deep": [
+            ("GPT-5.5 - Latest frontier model", "gpt-5.5"),
             ("GPT-5.4 - Latest frontier, 1M context", "gpt-5.4"),
             ("GPT-5.2 - Strong reasoning, cost-effective", "gpt-5.2"),
             ("GPT-5.4 Mini - Fast, strong coding and tool use", "gpt-5.4-mini"),
             ("GPT-5.4 Pro - Most capable, expensive ($30/$180 per 1M tokens)", "gpt-5.4-pro"),
+        ],
+    },
+    "openai-codex": {
+        "quick": [
+            ("GPT-5.5 - Codex OAuth, latest frontier", "gpt-5.5"),
+            ("GPT-5.4 Mini - Codex OAuth, fast", "gpt-5.4-mini"),
+            ("GPT-5.4 - Codex OAuth", "gpt-5.4"),
+        ],
+        "deep": [
+            ("GPT-5.5 - Codex OAuth, latest frontier", "gpt-5.5"),
+            ("GPT-5.4 - Codex OAuth", "gpt-5.4"),
+            ("GPT-5.4 Pro - Codex OAuth, entitlement-dependent", "gpt-5.4-pro"),
+            ("GPT-5.3 Codex Spark - Codex-only, entitlement-dependent", "gpt-5.3-codex-spark"),
         ],
     },
     "anthropic": {

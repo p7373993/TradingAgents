@@ -37,7 +37,37 @@ app = typer.Typer(
     name="TradingAgents",
     help="TradingAgents CLI: Multi-Agents LLM Financial Trading Framework",
     add_completion=True,  # Enable shell completion
+    invoke_without_command=True,
 )
+auth_app = typer.Typer(help="Authentication helpers")
+app.add_typer(auth_app, name="auth")
+
+
+def _run_analyze_entrypoint(checkpoint: bool, clear_checkpoints: bool):
+    if clear_checkpoints:
+        from tradingagents.graph.checkpointer import clear_all_checkpoints
+
+        n = clear_all_checkpoints(DEFAULT_CONFIG["data_cache_dir"])
+        console.print(f"[yellow]Cleared {n} checkpoint(s).[/yellow]")
+    run_analysis(checkpoint=checkpoint)
+
+
+@app.callback()
+def main(
+    ctx: typer.Context,
+    checkpoint: bool = typer.Option(
+        False,
+        "--checkpoint",
+        help="Enable checkpoint/resume when running without an explicit subcommand.",
+    ),
+    clear_checkpoints: bool = typer.Option(
+        False,
+        "--clear-checkpoints",
+        help="Delete all saved checkpoints before running without an explicit subcommand.",
+    ),
+):
+    if ctx.invoked_subcommand is None:
+        _run_analyze_entrypoint(checkpoint, clear_checkpoints)
 
 
 # Create a deque to store recent messages with a maximum length
@@ -579,7 +609,7 @@ def get_user_selections():
             )
         )
         thinking_level = ask_gemini_thinking_config()
-    elif provider_lower == "openai":
+    elif provider_lower in ("openai", "openai-codex"):
         console.print(
             create_question_box(
                 "Step 8: Reasoning Effort",
@@ -1210,11 +1240,23 @@ def analyze(
         help="Delete all saved checkpoints before running (force fresh start).",
     ),
 ):
-    if clear_checkpoints:
-        from tradingagents.graph.checkpointer import clear_all_checkpoints
-        n = clear_all_checkpoints(DEFAULT_CONFIG["data_cache_dir"])
-        console.print(f"[yellow]Cleared {n} checkpoint(s).[/yellow]")
-    run_analysis(checkpoint=checkpoint)
+    _run_analyze_entrypoint(checkpoint, clear_checkpoints)
+
+
+@auth_app.command("openai-codex-login")
+def openai_codex_login():
+    """Sign in with ChatGPT/Codex OAuth using device-code pairing."""
+    from tradingagents.llm_clients.openai_codex_oauth import (
+        login_with_device_code,
+        resolve_token_path,
+    )
+
+    token = login_with_device_code(notify=console.print)
+    console.print(
+        f"[green]OpenAI Codex OAuth token saved to:[/green] {resolve_token_path()}"
+    )
+    if token.email:
+        console.print(f"[dim]Account:[/dim] {token.email}")
 
 
 if __name__ == "__main__":
